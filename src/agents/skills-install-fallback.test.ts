@@ -80,6 +80,10 @@ describe("skills-install fallback edge cases", () => {
         kind: "uv",
         package: "example-package",
       }),
+      makeSkillEntry(workspaceDir, "apt-tool", {
+        kind: "apt",
+        package: "gh",
+      }),
     ]);
     await loadSkillsInstallModulesForTest();
   });
@@ -162,6 +166,44 @@ describe("skills-install fallback edge cases", () => {
     expect(result.message).toContain("https://docs.astral.sh/uv/getting-started/installation/");
 
     // Verify NO curl command was attempted (no auto-install)
+    expect(runCommandWithTimeoutMock).not.toHaveBeenCalled();
+  });
+
+  it("runs explicit apt installers without guessing from brew formulas", async () => {
+    mockAvailableBinaries(["apt-get"]);
+    runCommandWithTimeoutMock.mockResolvedValueOnce({
+      code: 0,
+      stdout: "ok",
+      stderr: "",
+      signal: null,
+      killed: false,
+    });
+
+    const result = await installSkill({
+      workspaceDir,
+      skillName: "apt-tool",
+      installId: "deps",
+      timeoutMs: 10_000,
+    });
+
+    expect(result.ok).toBe(true);
+    expect(runCommandWithTimeoutMock).toHaveBeenCalledWith(
+      ["apt-get", "install", "-y", "gh"],
+      expect.objectContaining({ timeoutMs: 10_000 }),
+    );
+  });
+
+  it("does not run apt installers when apt-get is unavailable", async () => {
+    mockAvailableBinaries([]);
+
+    const result = await installSkill({
+      workspaceDir,
+      skillName: "apt-tool",
+      installId: "deps",
+    });
+
+    expect(result.ok).toBe(false);
+    expect(result.message).toBe("apt-get not installed");
     expect(runCommandWithTimeoutMock).not.toHaveBeenCalled();
   });
 

@@ -143,6 +143,7 @@ async function buildNodeInstallEnv(prefs: SkillsInstallPreferences): Promise<Nod
 
 // Strict allowlist patterns to prevent option injection and malicious package names.
 const SAFE_BREW_FORMULA = /^[a-z0-9][a-z0-9+._@-]*(\/[a-z0-9][a-z0-9+._@-]*){0,2}$/;
+const SAFE_APT_PACKAGE = /^[a-z0-9][a-z0-9+.-]*$/;
 const SAFE_NODE_PACKAGE = /^(@[a-z0-9._-]+\/)?[a-z0-9._-]+(@[a-z0-9^~>=<.*|-]+)?$/;
 const SAFE_GO_MODULE = /^[a-zA-Z0-9][a-zA-Z0-9._/-]*@[a-z0-9v._-]+$/;
 const SAFE_UV_PACKAGE =
@@ -176,6 +177,16 @@ function buildInstallCommand(
         return { argv: null, error: err };
       }
       return { argv: ["brew", "install", spec.formula.trim()] };
+    }
+    case "apt": {
+      if (!spec.package) {
+        return { argv: null, error: "missing apt package" };
+      }
+      const err = assertSafeInstallerValue(spec.package, "apt package", SAFE_APT_PACKAGE);
+      if (err) {
+        return { argv: null, error: err };
+      }
+      return { argv: ["apt-get", "install", "-y", spec.package.trim()] };
     }
     case "node": {
       if (!spec.package) {
@@ -540,6 +551,17 @@ export async function installSkill(params: SkillInstallRequest): Promise<SkillIn
   const brewExe = deps.hasBinary("brew") ? "brew" : deps.resolveBrewExecutable();
   if (spec.kind === "brew" && !brewExe) {
     return withWarnings(resolveBrewMissingFailure(spec), warnings);
+  }
+  if (spec.kind === "apt") {
+    if (process.platform !== "linux") {
+      return withWarnings(
+        createInstallFailure({ message: "apt installer is only supported on Linux" }),
+        warnings,
+      );
+    }
+    if (!deps.hasBinary("apt-get")) {
+      return withWarnings(createInstallFailure({ message: "apt-get not installed" }), warnings);
+    }
   }
 
   const uvInstallFailure = await ensureUvInstalled({ spec, brewExe, timeoutMs });

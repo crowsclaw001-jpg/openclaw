@@ -72,17 +72,20 @@ function selectPreferredInstallSpec(
     indexed.find((item) => item.spec.kind === kind);
 
   const brewSpec = findKind("brew");
+  const aptSpec = findKind("apt");
   const nodeSpec = findKind("node");
   const goSpec = findKind("go");
   const uvSpec = findKind("uv");
   const downloadSpec = findKind("download");
   const brewAvailable = hasBinary("brew");
+  const aptAvailable = process.platform === "linux" && hasBinary("apt-get");
 
   // Table-driven preference chain; first match wins.
   const pickers: Array<() => { spec: SkillInstallSpec; index: number } | undefined> = [
     () => (prefs.preferBrew && brewAvailable ? brewSpec : undefined),
     () => uvSpec,
     () => nodeSpec,
+    () => (aptAvailable ? aptSpec : undefined),
     // Only prefer brew when available to avoid guaranteed failure on Linux/Docker.
     () => (brewAvailable ? brewSpec : undefined),
     () => goSpec,
@@ -134,10 +137,14 @@ function normalizeInstallOptions(
     let label = (spec.label ?? "").trim();
     if (spec.kind === "node" && spec.package) {
       label = `Install ${spec.package} (${prefs.nodeManager})`;
+    } else if (spec.kind === "apt" && spec.package) {
+      label = `Install ${spec.package} (apt)`;
     }
     if (!label) {
       if (spec.kind === "brew" && spec.formula) {
         label = `Install ${spec.formula} (brew)`;
+      } else if (spec.kind === "apt" && spec.package) {
+        label = `Install ${spec.package} (apt)`;
       } else if (spec.kind === "node" && spec.package) {
         label = `Install ${spec.package} (${prefs.nodeManager})`;
       } else if (spec.kind === "go" && spec.module) {
